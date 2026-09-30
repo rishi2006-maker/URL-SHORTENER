@@ -1,0 +1,374 @@
+# Frontend ↔ Backend Integration + E2E Test Design
+
+## Background
+
+The frontend (Next.js 16) and backend (Spring Boot 3.5) are **not connected**. The frontend uses `localStorage` + fake analytics. The backend has a full REST API but nothing consumes it. This plan covers:
+
+1. **Wiring the frontend to the backend REST API**
+2. **Designing an end-to-end test plan** (design only — no test code execution)
+3. **Reporting what remains after integration**
+
+---
+
+## Proposed Changes
+
+### Phase 1 — API Client Layer
+
+#### [NEW] [api.js](file:///d:/URLSHORTNER/url-shortener-ui/lib/api.js)
+
+Central API client that all pages will import instead of `storage.js`. Wraps `fetch()` calls to the Spring Boot backend.
+
+```js
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+```
+
+**Functions to implement:**
+
+| Function | HTTP Call | Maps to Backend |
+|---|---|---|
+| `createLink(data)` | `POST /api/links` | `LinkController.createLink` |
+| `getLinks(params)` | `GET /api/links?search=&status=&sort=&page=&size=` | `LinkController.getAllLinks` |
+| `getLink(code)` | `GET /api/links/{code}` | `LinkController.getLink` |
+| `updateLink(code, data)` | `PATCH /api/links/{code}` | `LinkController.updateLink` |
+| `deleteLink(code)` | `DELETE /api/links/{code}` | `LinkController.deleteLink` |
+| `getLinkStats(code)` | `GET /api/links/{code}/stats` | `LinkController.getLinkStats` |
+| `getQrCodeUrl(code)` | Returns URL string | `QrCodeController.getQrCode` |
+
+Error handling will parse the backend's `ErrorResponse` JSON and surface field-level validation errors.
+
+---
+
+### Phase 2 — Frontend Page Rewiring
+
+#### [MODIFY] [page.js](file:///d:/URLSHORTNER/url-shortener-ui/app/page.js) (Home Page)
+
+- **Remove**: imports from `@/lib/storage` (`generateShortCode`, `saveLink`, `getLink`)
+- **Add**: import `createLink` from `@/lib/api`
+- **Change `handleSubmit`**: Replace localStorage save with `await createLink({ longUrl, alias, expiryDays, isPrivate, password })` 
+- **Map response**: Backend returns `LinkResponse` with `fullShortUrl`, `shortCode`, `expiresAt` (ISO string → parse), `qrCodeUrl`
+- **Error handling**: Show backend validation errors (409 alias conflict, 400 validation, 429 rate limit) in the form
+- **Remove**: `ARTIFICIAL_DELAY_MS` fake delay — real network latency replaces it
+- **Remove**: client-side alias uniqueness check against localStorage
+
+---
+
+#### [MODIFY] [page.js](file:///d:/URLSHORTNER/url-shortener-ui/app/dashboard/page.js) (Dashboard)
+
+- **Remove**: imports from `@/lib/storage` (`getLinks`, `getClickCount`, `deactivateLink`, `reactivateLink`, `updateLinkTitle`, `deleteLink`)
+- **Add**: import `getLinks`, `updateLink`, `deleteLink` from `@/lib/api`
+- **Change `refresh()`**: `const response = await getLinks({ search, status: statusFilter, sort, page, size: 20 })`
+- **Use server pagination**: Backend returns `PagedResponse<LinkResponse>` with `content`, `page`, `totalPages`, `totalElements` — add pagination controls (Next/Previous buttons)
+- **Map `clickCount`**: Backend `LinkResponse` includes `clickCount` directly — no more `getClickCount(code)` per-row
+- **Map `status`**: Backend `LinkResponse` includes `status` field — no more client-side `getStatus()` calculation
+- **Change `handleDeactivate`**: `await updateLink(code, { isActive: false })`
+- **Change `handleReactivate`**: `await updateLink(code, { isActive: true })`
+- **Change `handleTitleSave`**: `await updateLink(code, { title })`
+- **Change `handleDelete`**: `await deleteLink(code)`
+- **Add**: loading/error states for async operations
+
+---
+
+#### [MODIFY] [page.js](file:///d:/URLSHORTNER/url-shortener-ui/app/stats/%5Bcode%5D/page.js) (Stats)
+
+- **Remove**: imports from `@/lib/storage` (`getLink`, `getClickCount`)
+- **Remove**: imports from `@/lib/analytics` (all fake data generators)
+- **Add**: import `getLink`, `getLinkStats` from `@/lib/api`
+- **Change data fetching**: `const link = await getLink(code)` + `const stats = await getLinkStats(code)`
+- **Map stats**: Backend `LinkStatsResponse[]` has `{ date, clickCount, countryCode, deviceType, referrerDomain }` — aggregate client-side into chart-ready formats:
+  - **Daily clicks chart**: Group by `date`, sum `clickCount`
+  - **Device breakdown**: Group by `deviceType`, calculate percentages
+  - **Country breakdown**: Group by `countryCode`, sum clicks
+  - **Referrer breakdown**: Group by `referrerDomain`, sum clicks
+- **Remove**: `generateDailyClicks`, `generateDeviceBreakdown`, `generateCountryBreakdown`, `generateReferrerBreakdown`, `generateHourlyHeatmap` (all fake generators)
+- **Use `link.clickCount`** from the API response for total clicks
+
+> [!IMPORTANT]
+> The hourly heatmap tab currently uses fake data. The backend doesn't store hourly granularity in `LinkAnalyticsDaily`. Raw hourly data exists in MongoDB `ClickEvent.timestamp` but there's **no API endpoint** to query it. Two options:
+> 1. Add a new backend endpoint `GET /api/links/{code}/clicks?groupBy=hour` that queries MongoDB
+> 2. Remove the hourly heatmap tab for now and add it later
+> 
+> **I recommend option 2** — ship the integration first, add the endpoint later.
+
+---
+
+#### [MODIFY] [page.js](file:///d:/URLSHORTNER/url-shortener-ui/app/%5Bcode%5D/page.js) (Redirect)
+
+- **Remove**: imports from `@/lib/storage` (`getLink`, `incrementClicks`)
+- **Change behavior**: Instead of client-side redirect with countdown, redirect directly through the backend: `window.location.href = \`${API_BASE}/${code}\`` — the backend's `RedirectController` handles the 302 redirect + analytics tracking
+- This simplifies the page to just show a "Redirecting..." spinner and immediately redirect to the backend URL
+- Error states (404, 410, 401) can be handled by showing the appropriate message if the redirect fails
+
+---
+
+#### [MODIFY] [page.js](file:///d:/URLSHORTNER/url-shortener-ui/app/bio/page.js) (Bio)
+
+- **Remove**: imports from `@/lib/storage` (`getLinks`, `getClickCount`, `incrementClicks`)
+- **Add**: import `getLinks` from `@/lib/api`
+- **Change data fetching**: `const response = await getLinks({ status: 'Active' })`
+- **Change link clicks**: Redirect through backend URL for analytics tracking
+
+---
+
+### Phase 3 — Configuration
+
+#### [MODIFY] [next.config.mjs](file:///d:/URLSHORTNER/url-shortener-ui/next.config.mjs)
+
+- Update CSP `connect-src` to include the backend URL (`http://localhost:8080`)
+
+#### [NEW] [.env.local](file:///d:/URLSHORTNER/url-shortener-ui/.env.local)
+
+```
+NEXT_PUBLIC_API_URL=http://localhost:8080
+```
+
+#### [MODIFY] [constants.js](file:///d:/URLSHORTNER/url-shortener-ui/lib/constants.js)
+
+- Remove `ARTIFICIAL_DELAY_MS` and `BASE_COUNTER_START` (no longer needed — backend handles these)
+- Keep `EXPIRY_OPTIONS`, `ALIAS_REGEX`, `ALIAS_MAX_LENGTH`, `REDIRECT_COUNTDOWN_SECONDS`
+
+---
+
+### Phase 4 — Stats Data Aggregation Helper
+
+#### [NEW] [statsAggregator.js](file:///d:/URLSHORTNER/url-shortener-ui/lib/statsAggregator.js)
+
+Transforms the flat `LinkStatsResponse[]` array from the backend into chart-ready data structures:
+
+```js
+export function aggregateDailyClicks(stats)     // → [{ date, clicks }]
+export function aggregateDevices(stats)          // → [{ device, percentage, color }]
+export function aggregateCountries(stats)        // → [{ country, flag, clicks }]
+export function aggregateReferrers(stats)        // → [{ source, icon, clicks, color }]
+```
+
+This replaces the fake generators in `analytics.js`.
+
+---
+
+## Files Summary
+
+| Action | File | What Changes |
+|---|---|---|
+| **NEW** | `lib/api.js` | API client layer (7 functions) |
+| **NEW** | `lib/statsAggregator.js` | Stats data aggregation from backend format |
+| **NEW** | `.env.local` | Backend URL env var |
+| **MODIFY** | `app/page.js` | Home → use `createLink` API |
+| **MODIFY** | `app/dashboard/page.js` | Dashboard → use API + server pagination |
+| **MODIFY** | `app/stats/[code]/page.js` | Stats → use real API data |
+| **MODIFY** | `app/[code]/page.js` | Redirect → delegate to backend |
+| **MODIFY** | `app/bio/page.js` | Bio → use API for links |
+| **MODIFY** | `next.config.mjs` | CSP update for backend |
+| **MODIFY** | `lib/constants.js` | Remove unused constants |
+| ~~KEEP~~ | `lib/storage.js` | Keep file but **no longer imported** by any page — can delete later |
+| ~~KEEP~~ | `lib/analytics.js` | Keep file but **no longer imported** — can delete later |
+
+---
+
+## End-to-End Test Design Plan
+
+> [!NOTE]
+> This is the **test design only** — describing what to test, the test infrastructure, and test scenarios. No test code will be executed.
+
+### Test Infrastructure
+
+| Component | Tool | Purpose |
+|---|---|---|
+| Backend API tests | **JUnit 5 + MockMvc + Testcontainers** (already set up) | Test HTTP → DB → Response pipeline |
+| Frontend unit tests | **Jest + React Testing Library** (to be added) | Test individual components and API client |
+| E2E browser tests | **Playwright** (to be added) | Test real browser interaction with both services running |
+
+### Test Pyramid
+
+```
+         ┌──────────────┐
+         │   E2E Tests   │  ← 8 scenarios (Playwright)
+         │  (Browser)    │     Full stack: Browser → Next.js → Spring Boot → DBs
+         ├──────────────┤
+         │  Integration  │  ← Already exists (20 scenarios in EndToEndIntegrationTest)
+         │  (Backend)    │     MockMvc → Controller → Service → Real DBs
+         ├──────────────┤
+         │  Unit Tests   │  ← Frontend: API client, aggregators, components
+         │  (Frontend)   │     Mock fetch, test data transformations
+         └──────────────┘
+```
+
+### E2E Test Scenarios (Playwright)
+
+These test the **full user journey** through the browser with both frontend and backend running:
+
+#### Scenario 1: Create Link (Happy Path)
+```
+1. Navigate to http://localhost:3000
+2. Enter "https://example.com" in the URL field
+3. Click "Shorten URL"
+4. Assert: Short link appears with QR code
+5. Assert: Backend /api/links returns the link
+6. Assert: Copy button copies to clipboard
+```
+
+#### Scenario 2: Create Link with Custom Alias
+```
+1. Navigate to home page
+2. Enter URL + custom alias "my-link"
+3. Click "Shorten URL"
+4. Assert: Result shows /{my-link} as the short code
+5. Assert: Backend stored it with shortCode="my-link"
+```
+
+#### Scenario 3: Create Link with Alias Conflict
+```
+1. Create a link with alias "taken"
+2. Try to create another link with alias "taken"
+3. Assert: Error message "Alias already exists" shown
+4. Assert: HTTP 409 returned by backend
+```
+
+#### Scenario 4: Dashboard CRUD Flow
+```
+1. Create 3 links via the home page
+2. Navigate to /dashboard
+3. Assert: 3 links visible in the table with correct data
+4. Edit title on first link → assert title updates
+5. Deactivate second link → assert status badge changes to "Inactive"
+6. Reactivate second link → assert status returns to "Active"
+7. Delete third link → assert row disappears
+8. Assert: Backend confirms deletion (GET returns 404)
+```
+
+#### Scenario 5: Dashboard Search and Filter
+```
+1. Create links with varied URLs and titles
+2. Navigate to /dashboard
+3. Search by URL fragment → assert filtered results
+4. Filter by "Active" status → assert only active links shown
+5. Sort by "Most Clicks" → assert order is correct
+6. Paginate → assert page 2 loads correctly
+```
+
+#### Scenario 6: Redirect Flow with Analytics
+```
+1. Create a link via API
+2. Navigate to /{shortCode} (via backend URL)
+3. Assert: 302 redirect to the long URL
+4. Navigate to /stats/{shortCode}
+5. Assert: Click count incremented to 1
+6. Assert: Analytics data appears (device, country, referrer)
+```
+
+#### Scenario 7: Stats Page with Real Data
+```
+1. Create a link, simulate 5 clicks with different User-Agents
+2. Navigate to /stats/{shortCode}
+3. Assert: Total clicks = 5
+4. Switch to "Devices" tab → assert device breakdown matches UA sent
+5. Switch to "Geography" tab → assert country data appears
+6. Switch to "Referrers" tab → assert referrer data appears
+```
+
+#### Scenario 8: Error Handling
+```
+1. Navigate to /stats/nonexistent → assert "Link Not Found" page
+2. Create an expired link → navigate to /{code} → assert 410 error
+3. Submit empty URL → assert validation error shown
+4. Submit invalid URL (no protocol) → assert validation error
+```
+
+### Frontend Unit Test Scenarios (Jest)
+
+#### API Client (`lib/api.js`)
+```
+- createLink: sends correct POST body, handles 201 response
+- createLink: handles 409 conflict error with message
+- createLink: handles 400 validation errors with fieldErrors
+- createLink: handles 429 rate limit with Retry-After
+- getLinks: sends correct query params, parses PagedResponse
+- getLink: handles 404 with LinkNotFoundException
+- updateLink: sends PATCH with partial body
+- deleteLink: sends DELETE, handles 204
+- getLinkStats: parses LinkStatsResponse array
+- Network error: returns user-friendly error message
+```
+
+#### Stats Aggregator (`lib/statsAggregator.js`)
+```
+- aggregateDailyClicks: groups by date, sums clickCount
+- aggregateDailyClicks: handles empty array
+- aggregateDevices: calculates percentages from raw counts
+- aggregateCountries: maps country codes to names/flags
+- aggregateReferrers: sorts by click count descending
+```
+
+#### Component Tests
+```
+- HomePage: form validation (required URL, alias format, protocol check)
+- Dashboard: renders link table from API data
+- Dashboard: pagination controls appear when totalPages > 1
+- Stats: chart renders with aggregated data
+- Stats: tab switching shows correct content
+```
+
+---
+
+## Remaining Work Report
+
+After the frontend-backend integration is complete, the following items remain:
+
+### High Priority
+
+| Item | Description | Effort |
+|---|---|---|
+| **Hourly analytics endpoint** | Add `GET /api/links/{code}/clicks?groupBy=hour` querying MongoDB `ClickEvent` collection. The "Timing" tab on stats page needs this. | Medium |
+| **Password-protected link UI** | Backend supports `isPrivate` + `password` but the frontend has **no UI** for creating or accessing private links. Need: checkbox + password field on create form, password prompt on redirect page. | Medium |
+| **Frontend test setup** | Install Jest + React Testing Library + Playwright. Configure for Next.js 16. | Small |
+| **Error toast integration** | Wire backend `ErrorResponse.fieldErrors` into per-field error messages on forms. | Small |
+
+### Medium Priority
+
+| Item | Description | Effort |
+|---|---|---|
+| **Rate limit UI feedback** | Backend returns `X-RateLimit-Remaining` and `Retry-After` headers. Frontend should show remaining quota and a countdown on 429. | Small |
+| **Real-time click count** | Dashboard shows stale click counts. Consider polling or SSE for live updates. | Medium |
+| **Link expiry editing** | Backend `UpdateLinkRequest` doesn't support changing `expiresAt`. Add field if needed. | Small |
+| **QR code from backend** | Frontend currently uses `qrcode.react` client-side. Backend has a QR endpoint — decide: use backend (cacheable PNG) or keep client-side (instant, no network). | Decision |
+| **Bio page integration** | Currently reads from localStorage. Should fetch active links from backend. Clicks should route through backend for tracking. | Small |
+
+### Low Priority / Nice-to-Have
+
+| Item | Description | Effort |
+|---|---|---|
+| **User authentication** | No auth — all links are global. Future: JWT-based auth, per-user link ownership. | Large |
+| **Bulk operations** | Select multiple links in dashboard → bulk delete/deactivate. | Medium |
+| **Export analytics** | CSV/PDF export of analytics data. | Medium |
+| **Custom domains** | Support user-defined short domains. | Large |
+| **Link preview / OG tags** | Fetch and display destination page title + favicon. | Medium |
+| **Webhook on click** | Notify external services on link clicks. | Medium |
+| **A/B testing** | Split traffic between multiple destinations. | Large |
+
+---
+
+## Open Questions
+
+> [!IMPORTANT]
+> **Hourly heatmap tab**: Should I remove the "Timing" tab from the stats page for now (since there's no backend endpoint), or add the MongoDB query endpoint as part of this integration?
+
+> [!IMPORTANT]
+> **Redirect behavior**: The current frontend redirect page has a 2-second countdown with a progress bar. Once integrated, redirects go through the backend (302). Should I:
+> - **Option A**: Remove the frontend redirect page entirely — `/{code}` routes handled only by the backend
+> - **Option B**: Keep the countdown UI and have it call the backend after countdown
+
+> [!IMPORTANT]  
+> **localStorage cleanup**: After integration, `storage.js` and `analytics.js` will be dead code. Should I delete them now or keep them as fallback?
+
+## Verification Plan
+
+### Automated Tests
+- Run existing backend tests: `./mvnw test` (20 E2E scenarios already pass)
+- After frontend changes: manual smoke test all 5 pages
+
+### Manual Verification
+1. Start Docker infra + backend + frontend
+2. Create a link → verify it appears in backend DB (`GET /api/links`)
+3. Visit `/{code}` → verify 302 redirect + click count increment
+4. Dashboard → verify real data, CRUD operations, pagination
+5. Stats page → verify real analytics charts
+6. Network tab → verify all API calls hit `localhost:8080`

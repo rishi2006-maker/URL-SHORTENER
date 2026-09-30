@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backend Performance Best Practices — The Definitive Guide</title>
+  <meta name="description" content="A comprehensive, actionable guide covering caching, databases, security, networking, API optimization, async processing, scaling, code optimization, monitoring, and performance testing for backend engineers." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Ambient background blobs -->
+  <div class="ambient-bg">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+  </div>
+
+  <!-- ===== Navigation ===== -->
+  <nav id="main-nav" class="navbar">
+    <div class="nav-brand">⚡ <span>PerfGuide</span></div>
+    <button id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation">
+      <span></span><span></span><span></span>
+    </button>
+    <ul id="nav-links" class="nav-links">
+      <li><a href="#caching">Caching</a></li>
+      <li><a href="#databases">Databases</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#network">Network</a></li>
+      <li><a href="#api-response">API</a></li>
+      <li><a href="#async">Async</a></li>
+      <li><a href="#scaling">Scaling</a></li>
+      <li><a href="#code-optimization">Code</a></li>
+      <li><a href="#monitoring">Monitoring</a></li>
+      <li><a href="#testing">Testing</a></li>
+    </ul>
+    <div class="nav-progress"><div id="scroll-indicator" class="scroll-indicator"></div></div>
+  </nav>
+
+  <!-- ===== Hero ===== -->
+  <header id="hero" class="hero">
+    <div class="hero-content">
+      <p class="hero-eyebrow">THE DEFINITIVE GUIDE</p>
+      <h1 class="hero-title">Backend Performance<br /><span class="gradient-text">Best Practices</span></h1>
+      <p class="hero-subtitle">A detailed, actionable checklist of engineering practices to make your backend faster, more resilient, and production-ready.</p>
+      <div class="hero-stats">
+        <div class="stat">
+          <span class="stat-number" data-target="10">0</span>
+          <span class="stat-label">Categories</span>
+        </div>
+        <div class="stat">
+          <span class="stat-number" data-target="45">0</span>
+          <span class="stat-label">Best Practices</span>
+        </div>
+        <div class="stat">
+          <span class="stat-number" data-target="100">0</span>
+          <span class="stat-label">% Actionable</span>
+        </div>
+      </div>
+      <a href="#caching" class="hero-cta">Explore the Guide <span class="cta-arrow">↓</span></a>
+    </div>
+    <div class="hero-visual">
+      <div class="orbit-ring ring-1"><div class="orbit-dot"></div></div>
+      <div class="orbit-ring ring-2"><div class="orbit-dot"></div></div>
+      <div class="orbit-ring ring-3"><div class="orbit-dot"></div></div>
+      <div class="orbit-core">⚙️</div>
+    </div>
+  </header>
+
+  <!-- ===== Main Content ===== -->
+  <main class="main-content">
+
+    <!-- 1 — Caching -->
+    <section id="caching" class="section" data-index="1">
+      <div class="section-header">
+        <div class="section-icon">🗄️</div>
+        <div>
+          <span class="section-number">01</span>
+          <h2>Caching</h2>
+        </div>
+      </div>
+      <p class="section-intro">Caching is the single highest-leverage optimization. Done right, it slashes latency, offloads databases, and scales reads almost infinitely.</p>
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-badge">Strategy</div>
+          <h3>Layer Your Caches</h3>
+          <p>Utilize caching at every layer — HTTP cache headers (<code>Cache-Control</code>, <code>ETag</code>), server-side in-memory caches (Redis, Memcached), client-side caches, and CDN edge caches. Each layer catches requests the previous one missed.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Pattern</div>
+          <h3>Choose the Right Pattern</h3>
+          <p>Use <strong>cache-aside</strong> for general-purpose caching, <strong>write-through</strong> when consistency is critical, and <strong>read-through</strong> for transparent data loading. Match the pattern to your read/write ratio and consistency requirements.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge critical">Critical</div>
+          <h3>Invalidation Strategy</h3>
+          <p>Cache invalidation is notoriously hard. Implement TTL-based expiry, event-driven invalidation on writes, and versioned cache keys to prevent stale content while maintaining performance.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 — Databases -->
+    <section id="databases" class="section" data-index="2">
+      <div class="section-header">
+        <div class="section-icon">🛢️</div>
+        <div>
+          <span class="section-number">02</span>
+          <h2>Databases</h2>
+        </div>
+      </div>
+      <p class="section-intro">Your database is typically the bottleneck. These practices ensure it stays fast, efficient, and reliable under load.</p>
+      <div class="cards-grid cards-grid--dense">
+        <div class="card">
+          <div class="card-badge">Connections</div>
+          <h3>Connection Pooling</h3>
+          <p>Use connection pooling to eliminate per-request connection overhead. Fine-tune <code>max_connections</code>, <code>idle_timeout</code>, and connection reuse parameters to prevent exhaustion under load.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Indexing</div>
+          <h3>Efficient Indexes</h3>
+          <p>Create targeted indexes for your most common queries. Use composite indexes wisely, monitor index usage, and remove unused ones — every index has a write-cost trade-off.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">ORM</div>
+          <h3>Tame Your ORM</h3>
+          <p>ORMs abstract away SQL but can generate terrible queries. Monitor generated SQL, use <code>select_related</code> / <code>includes</code> to avoid N+1 problems, and drop to raw SQL for hot paths.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Loading</div>
+          <h3>Smart Data Loading</h3>
+          <p>Use <strong>lazy loading</strong> for rarely accessed relations, <strong>eager loading</strong> to prevent N+1 queries, and <strong>batch processing</strong> for bulk operations to minimize round-trips.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Queries</div>
+          <h3>Precise Queries</h3>
+          <p>Avoid <code>SELECT *</code> — fetch only required columns. Implement cursor-based or keyset pagination for large datasets. Optimize JOINs and denormalize for read-heavy workloads.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Ops</div>
+          <h3>Maintenance & Monitoring</h3>
+          <p>Enable slow-query logging and review it regularly. Perform VACUUM, ANALYZE, and index rebuilds. Set up read replicas for redundancy. Consider sharding when a single node can't keep up.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Tools</div>
+          <h3>Profiling & Analysis</h3>
+          <p>Use your database's built-in profiling tools — <code>EXPLAIN ANALYZE</code>, pg_stat_statements, MySQL slow query log, MongoDB Profiler — to find and fix bottlenecks with data, not guesswork.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 — Security -->
+    <section id="security" class="section" data-index="3">
+      <div class="section-header">
+        <div class="section-icon">🔒</div>
+        <div>
+          <span class="section-number">03</span>
+          <h2>Security</h2>
+        </div>
+      </div>
+      <p class="section-intro">Performance and security are not trade-offs — a breached system performs for no one. Harden your backend proactively.</p>
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-badge critical">Critical</div>
+          <h3>Dependency Hygiene</h3>
+          <p>Keep all dependencies up to date. Use automated tools like Dependabot, Snyk, or Renovate to detect and patch vulnerabilities before they're exploited.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">AuthN/AuthZ</div>
+          <h3>Authentication & Authorization</h3>
+          <p>Implement proper authentication (JWT, OAuth 2.0, session tokens) and fine-grained authorization (RBAC, ABAC) to prevent unauthorized access at every layer.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Protection</div>
+          <h3>Rate Limiting & Throttling</h3>
+          <p>Implement request throttling and rate limiting per user, IP, and endpoint. This prevents abuse, brute-force attacks, and protects against DDoS while keeping the service responsive for legitimate traffic.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Audit</div>
+          <h3>Regular Security Audits</h3>
+          <p>Schedule regular security audits, penetration tests, and code reviews. Update security measures as the threat landscape evolves. Treat security as a continuous process, not a one-time setup.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 — Network -->
+    <section id="network" class="section" data-index="4">
+      <div class="section-header">
+        <div class="section-icon">🌐</div>
+        <div>
+          <span class="section-number">04</span>
+          <h2>Network</h2>
+        </div>
+      </div>
+      <p class="section-intro">Network latency is often the dominant factor in perceived performance. Reduce hops, keep connections alive, and move data closer to users.</p>
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-badge">Latency</div>
+          <h3>Proximity Hosting</h3>
+          <p>Host your backend in regions close to your users. Use edge computing or multi-region deployments to minimize round-trip time for geographically distributed audiences.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Connections</div>
+          <h3>HTTP Keep-Alive</h3>
+          <p>Enable HTTP keep-alive to reuse TCP connections across requests. This eliminates the overhead of repeated TCP handshakes and TLS negotiations, significantly reducing latency.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">CDN</div>
+          <h3>CDN for Static Assets</h3>
+          <p>Serve static files, images, scripts, and frequently accessed API responses through a CDN. Edge nodes cache content globally, offloading your origin servers.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Prefetch</div>
+          <h3>Resource Prefetching</h3>
+          <p>Prefetch or preload resources, data, and dependencies needed for subsequent requests. Predictive loading minimizes perceived latency for common user flows.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 — API Response -->
+    <section id="api-response" class="section" data-index="5">
+      <div class="section-header">
+        <div class="section-icon">📡</div>
+        <div>
+          <span class="section-number">05</span>
+          <h2>Optimize API Response</h2>
+        </div>
+      </div>
+      <p class="section-intro">Every millisecond in API response time compounds across millions of requests. Trim payloads, compress aggressively, and avoid unnecessary work.</p>
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-badge">Payload</div>
+          <h3>Enforce Size Limits</h3>
+          <p>Set reasonable payload size limits for both requests and responses. Large payloads consume bandwidth, memory, and processing time — cap them to protect your servers and clients.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Compression</div>
+          <h3>Enable Compression</h3>
+          <p>Enable gzip or Brotli compression for all API responses. Text-based payloads (JSON, XML) typically compress 60-80%, dramatically reducing transfer time on slower networks.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Pagination</div>
+          <h3>Efficient Pagination</h3>
+          <p>Never return unbounded result sets. Implement cursor-based or keyset pagination for consistent performance regardless of dataset size. Avoid OFFSET-based pagination for large tables.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Compute</div>
+          <h3>Minimize Server Work</h3>
+          <p>Avoid expensive computation in the request path. Pre-compute and cache aggregations, defer non-critical processing, and use materialized views for complex queries.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 — Asynchronism -->
+    <section id="async" class="section" data-index="6">
+      <div class="section-header">
+        <div class="section-icon">⚡</div>
+        <div>
+          <span class="section-number">06</span>
+          <h2>Asynchronism</h2>
+        </div>
+      </div>
+      <p class="section-intro">Not every operation needs to happen in the request cycle. Offloading heavy work to background processes keeps your API fast and responsive.</p>
+      <div class="cards-grid">
+        <div class="card card--wide">
+          <div class="card-badge">Background Jobs</div>
+          <h3>Offload Heavy Tasks</h3>
+          <p>Move CPU-intensive, I/O-heavy, or non-time-sensitive tasks to background job queues (Celery, Sidekiq, Bull, Cloud Tasks). Email sending, report generation, image processing, and data aggregation should never block the request thread.</p>
+        </div>
+        <div class="card card--wide">
+          <div class="card-badge">Messaging</div>
+          <h3>Message Brokers</h3>
+          <p>Use message brokers (RabbitMQ, Kafka, AWS SQS, Google Pub/Sub) for asynchronous communication between services. Decouple producers from consumers to improve resilience, enable independent scaling, and handle traffic bursts gracefully.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 — Load Balancing & Scaling -->
+    <section id="scaling" class="section" data-index="7">
+      <div class="section-header">
+        <div class="section-icon">📈</div>
+        <div>
+          <span class="section-number">07</span>
+          <h2>Load Balancing & Scaling</h2>
+        </div>
+      </div>
+      <p class="section-intro">No single server handles infinite traffic. Scale intelligently and distribute load to maintain performance under growth.</p>
+      <div class="cards-grid">
+        <div class="card card--wide">
+          <div class="card-badge">Scaling</div>
+          <h3>Horizontal vs Vertical</h3>
+          <p>Use <strong>vertical scaling</strong> (bigger machines) for quick wins on stateful services. Use <strong>horizontal scaling</strong> (more instances) for stateless services to handle unlimited growth. Design for horizontal scaling from day one — it's the only strategy that scales linearly.</p>
+        </div>
+        <div class="card card--wide">
+          <div class="card-badge">Distribution</div>
+          <h3>Load Balancing</h3>
+          <p>Distribute traffic across servers using load balancers (NGINX, HAProxy, cloud LBs). Use health checks, weighted routing, and sticky sessions as appropriate. Layer L4 and L7 load balancing for maximum flexibility.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 — Code Optimization -->
+    <section id="code-optimization" class="section" data-index="8">
+      <div class="section-header">
+        <div class="section-icon">🧠</div>
+        <div>
+          <span class="section-number">08</span>
+          <h2>Code Optimization</h2>
+        </div>
+      </div>
+      <p class="section-intro">The fastest code is code that doesn't run. Optimize your critical paths, choose the right algorithms, and architect for performance.</p>
+      <div class="cards-grid cards-grid--dense">
+        <div class="card">
+          <div class="card-badge">I/O</div>
+          <h3>Streaming</h3>
+          <p>Implement streaming for large request/response bodies. Stream file uploads, CSV exports, and large JSON payloads instead of buffering them entirely in memory.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Profiling</div>
+          <h3>Profile First</h3>
+          <p>Never optimize blindly. Use profilers (pprof, py-spy, async-profiler) to identify actual bottlenecks. Measure, optimize, and measure again. Data beats intuition.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Algorithms</div>
+          <h3>Algorithms & Data Structures</h3>
+          <p>Choose the right data structures and algorithms. An O(n²) loop in a hot path can dominate your entire response time. Bloom filters, hash maps, and tries can transform performance.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Critical Path</div>
+          <h3>Optimize Hot Paths</h3>
+          <p>Identify and optimize your most frequently accessed endpoints and critical code paths. A 10ms improvement on an endpoint serving 10k req/s saves 100 seconds of compute per second.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Language</div>
+          <h3>Right Tool for the Job</h3>
+          <p>Consider compiled languages like Go or Rust for performance-critical services. Use interpreted languages where development speed matters more than raw throughput.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Architecture</div>
+          <h3>Service Decomposition</h3>
+          <p>Evaluate architectural styles (monolith, SOA, microservices) and decompose services when a single codebase becomes a deployment or scaling bottleneck.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Resilience</div>
+          <h3>Timeouts & Retries</h3>
+          <p>Set appropriate connection and request timeouts. Implement exponential backoff with jitter for retries. Without timeouts, a slow downstream service can cascade failures across your system.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Batching</div>
+          <h3>Request Batching</h3>
+          <p>Batch similar requests together to minimize overhead and reduce round trips. DataLoader patterns, bulk APIs, and pipeline commands can dramatically cut network and processing costs.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9 — Monitoring & Logging -->
+    <section id="monitoring" class="section" data-index="9">
+      <div class="section-header">
+        <div class="section-icon">📊</div>
+        <div>
+          <span class="section-number">09</span>
+          <h2>Monitoring & Logging</h2>
+        </div>
+      </div>
+      <p class="section-intro">You can't optimize what you can't measure. Build observability into your system from the start — not as an afterthought.</p>
+      <div class="cards-grid">
+        <div class="card">
+          <div class="card-badge critical">Critical</div>
+          <h3>Comprehensive Observability</h3>
+          <p>Implement the three pillars: <strong>metrics</strong> (latency, throughput, error rates), <strong>logs</strong> (structured, contextual), and <strong>traces</strong> (distributed tracing across services). Together, they give you full visibility into system behavior.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Tooling</div>
+          <h3>Modern Tooling</h3>
+          <p>Use battle-tested observability tools — <strong>Prometheus</strong> for metrics, <strong>Grafana</strong> for visualization, <strong>ELK/Loki</strong> for logs, and <strong>Jaeger/Zipkin</strong> for distributed tracing. Build dashboards that surface problems before users notice.</p>
+        </div>
+        <div class="card">
+          <div class="card-badge">Performance</div>
+          <h3>Async Logging</h3>
+          <p>Use asynchronous, buffered logging to minimize the performance impact of log writes. Synchronous logging in the request path can add significant latency, especially under high throughput.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 — Performance Testing -->
+    <section id="testing" class="section" data-index="10">
+      <div class="section-header">
+        <div class="section-icon">🧪</div>
+        <div>
+          <span class="section-number">10</span>
+          <h2>Performance Testing</h2>
+        </div>
+      </div>
+      <p class="section-intro">Performance regressions sneak in silently. Regular benchmarking and load testing catch them before they reach production.</p>
+      <div class="cards-grid">
+        <div class="card card--wide">
+          <div class="card-badge critical">Critical</div>
+          <h3>Regular Benchmarking & Load Testing</h3>
+          <p>Conduct regular performance testing using tools like <strong>k6</strong>, <strong>Locust</strong>, <strong>JMeter</strong>, or <strong>Gatling</strong>. Establish baseline metrics, test under realistic load patterns, and integrate performance tests into your CI/CD pipeline to catch regressions automatically. Measure P50, P95, and P99 latencies — averages lie.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="footer">
+    <div class="footer-content">
+      <p class="footer-text">Built with precision. Optimize relentlessly.</p>
+      <p class="footer-sub">⚡ PerfGuide — Backend Performance Best Practices</p>
+    </div>
+  </footer>
+
+  <!-- ===== Back to Top ===== -->
+  <button id="back-to-top" class="back-to-top" aria-label="Back to top">↑</button>
+
+  <script src="script.js"></script>
+</body>
+</html>
